@@ -54,6 +54,35 @@ def align_data(strain, stress):
 
     return aligned_strain, aligned_stress
 
+
+#find linear region of graph (where slope stays constant)
+def find_linear_region(strain, stress, error=0.1):
+    youngs_strain = [strain[0]]
+    youngs_stress = [stress[0]]
+
+    prev_slope = None
+
+    for i in range(1, len(strain)):
+        curr_slope = (
+            (stress[i] - stress[i-1]) /
+            (strain[i] - strain[i-1])
+        )
+
+        if prev_slope is None:
+            prev_slope = curr_slope
+            youngs_strain.append(strain[i])
+            youngs_stress.append(stress[i])
+            continue
+
+        if abs(prev_slope - curr_slope) <= error:
+            youngs_strain.append(strain[i])
+            youngs_stress.append(stress[i])
+            prev_slope = curr_slope
+        else:
+            break
+
+    return youngs_strain, youngs_stress
+
 def analyze_data(strain, stress):
     """
     Analyze ONE set of data based on the specified fit type and strain.
@@ -69,32 +98,34 @@ def analyze_data(strain, stress):
 
     # TODO 
 
-    x = strain
-    y = stress* -1
+    #x = strain
+    #y = stress* -1
 
+    
+    x = np.asarray(strain, dtype=float)
+    y = np.asarray(stress, dtype=float) * -1
+
+    # J-curve fit on ALL points -> a, C, effective modulus
     popt, _ = curve_fit(func, x, y, maxfev=100000)
 
-    t = symbols('t')
-    f = func(x, *popt)
-    d2f = diff(f, t, 2)
-    d2f_func = lambdify(t, d2f, 'numpy')
-
-    youngs_strain = []
-    youngs_stress = []
-
-    for i in range(len(x)):
-        if d2f_func(x[i]) in range (-1, 1):
-            youngs_strain.append(x[i])
-            youngs_stress.append(y[i])
-        else:
-            break
-    popt2, _ = curve_fit(func2, x, y, maxfev=100000)
-    #fit_values = fit(strain' ,cur_stress',fit_type, 'StartPoint', [1, 1]);
-    #coeff = coeffvalues(fit_values)
+    # Young's modulus from the linear (toe) region only
+    lin_x, lin_y = find_linear_region(x, y)
+    popt2, _ = curve_fit(func2, np.asarray(lin_x), np.asarray(lin_y), maxfev=100000)
 
     eff_modulus = popt[0]*popt[1]*(-0.052*(popt[0]**3)+0.252*(popt[0]**2)+(0.053*popt[0])+1.09)
     youngs_modulus = popt2[0]
     intercept = -popt2[0]
+
+    return popt, eff_modulus, youngs_modulus, intercept
+
+    
+
+  
+    
+    #fit_values = fit(strain' ,cur_stress',fit_type, 'StartPoint', [1, 1]);
+    #coeff = coeffvalues(fit_values)
+
+
     #regressResult = scipy.stats.linregress(youngs_strain, youngs_stress)
     #youngs_modulus = regressResult.slope
     #intercept = regressResult.intercept
